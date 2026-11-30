@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPGMA | Interactive phylogeny demonstration</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#18212b;background:#fff;--green:#18764b;--blue:#1c63aa;--line:#dce2e8;--muted:#536170}*{box-sizing:border-box}body{margin:0}main{max-width:1140px;margin:0 auto;padding:32px 26px 40px}h1{font-size:34px;letter-spacing:-.7px;margin:0 0 8px}p{line-height:1.55;margin:8px 0}.sub{color:var(--muted);font-size:16px}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:25px 0 12px}button,select{font:inherit;padding:10px 15px;border:1px solid #c6ced7;border-radius:6px;background:#fff;color:inherit;cursor:pointer}button:hover:not(:disabled){background:#f0f4f7}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6aa9e7;outline-offset:2px}.spacer{flex:1}.step{font-weight:bold;font-variant-numeric:tabular-nums}.panels{display:grid;grid-template-columns:1fr 1.2fr;gap:18px}.panel{border:1px solid var(--line);border-radius:10px;padding:20px;min-width:0;min-height:365px}h2{font-size:20px;margin:0 0 18px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;text-align:center}td,th{border:1px solid var(--line);height:44px;padding:4px;font-size:16px}th{background:#f5f7f9;font-weight:600;font-size:14px}.diag{color:#84909a}.updated{color:var(--blue);background:#eff6ff;font-weight:bold}.selected{background:#dff4e7;color:#105e37;font-weight:bold;box-shadow:inset 0 0 0 2px #29945e}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:14px}.swatch{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px;vertical-align:baseline}.green{background:#29945e}.blue{background:#1c63aa}svg{width:100%;height:auto;display:block;overflow:visible}.edge{fill:none;stroke:#263544;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.fresh{stroke:#18844e;stroke-width:3;stroke-dasharray:1000;animation:draw .95s ease-out}.node{fill:#263544}.newnode{fill:#18844e}.branch-label{font-size:14px;fill:#263544}.axis-label{font-size:12px;fill:#63717e}@keyframes draw{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}}.explanation{margin-top:18px;border:1px solid var(--line);border-radius:10px;padding:20px;min-height:180px}.explanation h2{margin-bottom:8px}.formula{font-family:Arial,sans-serif;font-size:18px;line-height:1.65;font-variant-numeric:tabular-nums}.formula div{margin:2px 0}.note{color:var(--muted);font-size:15px;margin-top:9px}.foot{font-size:13px;color:var(--muted);margin-top:18px}.newick{font-family:monospace;overflow-wrap:anywhere;font-size:15px}.rule{margin:14px 0 0;font-size:14px;color:var(--muted)}@media(max-width:720px){main{padding:20px 12px}h1{font-size:28px}.panels{grid-template-columns:1fr}.panel{min-height:0;padding:14px}.toolbar{gap:7px}button,select{padding:8px 10px}.spacer{display:none}.step{margin-left:auto}.explanation{min-height:0;padding:14px}}@media(prefers-reduced-motion:reduce){.fresh{animation:none}}@media print{.toolbar,input{display:none}.panel,.explanation{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<h1>UPGMA: building a phylogenetic tree</h1>
+<p class="sub">Unweighted Pair Group Method with Arithmetic Mean</p>
+<div class="example-picker" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 0"><label for="example"><strong>Example</strong></label><select id="example"><option value="0">1 — Five taxa</option><option value="1">2 — Four taxa</option><option value="2">3 — Six taxa</option></select></div>
+<div class="toolbar"><button id="back">&#8592; Back</button><button id="next">Next &#8594;</button><button id="reset">Reset</button><span class="spacer"></span><span class="step" id="counter"></span></div>
+<div class="panels"><section class="panel"><h2>Distance matrix</h2><div id="matrix"></div><div class="legend"><span><i class="swatch green"></i>Closest pair</span><span><i class="swatch blue"></i>Updated distances</span></div></section><section class="panel"><h2>Phylogenetic tree</h2><svg id="tree" viewBox="0 0 440 290" role="img" aria-label="Phylogenetic tree"></svg><p class="rule">Horizontal branch lengths represent evolutionary distance. Vertical lines are for layout only.</p></section></div>
+<section class="explanation" aria-live="polite"><h2 id="heading"></h2><div class="formula" id="formula"></div><p class="note" id="note"></p></section>
+<p class="foot">Use the arrow keys to step through the animation (when not using a control).</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const examples=[
+ {taxa:['A','B','C','D','E'],D:[[0,2,6,12,14],[2,0,8,10,12],[6,8,0,8,10],[12,10,8,0,4],[14,12,10,4,0]]},
+ {taxa:['A','B','C','D'],D:[[0,2,6,10],[2,0,6,10],[6,6,0,10],[10,10,10,0]]},
+ {taxa:['A','B','C','D','E','F'],D:[[0,4,10,12,14,16],[4,0,8,10,12,14],[10,8,0,2,6,10],[12,10,2,0,8,12],[14,12,6,8,0,4],[16,14,10,12,4,0]]}
+];
+const fmt=x=>String(Number(x.toFixed(5)));
+let original,nodes,D,merges,steps,root,tipOrder;
+let index=0;
+function snapshot(title,formula,note,pair=null,updated=null,fresh=null){steps.push({title,formula,note,pair,updated,fresh,nodes:nodes.slice(),D:D.map(r=>r.slice()),merges:merges.slice()})}
+function closest(){let best=Infinity,pair=[];for(let i=0;i<D.length;i++)for(let j=i+1;j<D.length;j++)if(D[i][j]<best){best=D[i][j];pair=[i,j]}return pair}
+function average(a,b){let values=[];for(let i of a.members)for(let j of b.members)values.push(original[i][j]);return values.reduce((x,y)=>x+y,0)/values.length}
+function loadExample(n){
+ const {taxa,D:input}=examples[n];
+ original=input;
+ nodes=taxa.map((name,i)=>({name,members:[i],height:0,y:0,children:[]}));
+ D=original.map(row=>row.slice());merges=[];steps=[];
+ const first=closest();snapshot('Find the closest pair',[`d(${nodes[first[0]].name}, ${nodes[first[1]].name}) = ${D[first[0]][first[1]]}`],'Start with every taxon in its own cluster. Find the smallest off-diagonal distance.',first);
+while(nodes.length>1){
+ const [i,j]=closest(),a=nodes[i],b=nodes[j],d=D[i][j];
+ const c={name:a.name+b.name,members:[...a.members,...b.members],height:d/2,children:[a,b]};
+ merges.push(c);
+ snapshot(`Merge ${a.name} and ${b.name}`,[`h(${c.name}) = ${fmt(d)} / 2 = ${fmt(c.height)}`,`Branch to ${a.name}: ${fmt(c.height)} − ${fmt(a.height)} = ${fmt(c.height-a.height)}`,`Branch to ${b.name}: ${fmt(c.height)} − ${fmt(b.height)} = ${fmt(c.height-b.height)}`],'The height of the new ancestor is half the distance between the two clusters. Subtract the child heights to obtain branch lengths.',[i,j],null,c.name);
+ const remaining=nodes.map((n,k)=>({n,k})).filter(o=>o.k!==i&&o.k!==j);
+ const formulas=remaining.map(({n,k})=>`d(${c.name}, ${n.name}) = (${a.members.length} × ${fmt(D[i][k])} + ${b.members.length} × ${fmt(D[j][k])}) / ${c.members.length} = ${fmt(average(c,n))}`);
+ // Preserve the order of clusters and replace the first merged cluster.
+ nodes=nodes.filter((n,k)=>k!==j).map((n,k)=>k===i?c:n);
+ D=nodes.map((x,k)=>nodes.map((y,l)=>k===l?0:average(x,y)));
+ if(nodes.length>1){const p=closest();snapshot('Update the distance matrix',formulas,`Weight each old cluster by its number of original taxa. The next closest pair is ${nodes[p[0]].name} and ${nodes[p[1]].name}, with distance ${fmt(D[p[0]][p[1]])}.`,p,i)}
+ else {const root=nodes[0];snapshot('Tree completed',[`All root-to-tip distances = ${fmt(root.height)}`,newick(root)+';'],'Only one cluster remains. The Newick string above includes all branch lengths.')}
+}
+function newick(n){return n.children.length?'('+n.children.map(c=>newick(c)+':'+fmt(n.height-c.height)).join(',')+')':n.name}
+root=nodes[0];tipOrder=[];function order(n){if(!n.children.length)tipOrder.push(n);else n.children.forEach(order)}order(root);tipOrder.forEach((n,i)=>n.y=30+i*43);for(const n of merges)n.y=(n.children[0].y+n.children[1].y)/2;
+index=0; render();
+}
+function render(){const s=steps[index];$('counter').textContent=`Step ${index+1} of ${steps.length}`;$('back').disabled=index===0;$('next').disabled=index===steps.length-1;
+ let html='<table aria-label="Current distance matrix"><thead><tr><th scope="col"></th>'+s.nodes.map(n=>`<th scope="col">${n.name}</th>`).join('')+'</tr></thead><tbody>';
+ s.D.forEach((row,i)=>{html+=`<tr><th scope="row">${s.nodes[i].name}</th>`;row.forEach((d,j)=>{let cls=i===j?'diag':s.pair&&s.pair.includes(i)&&s.pair.includes(j)?'selected':i===s.updated||j===s.updated?'updated':'';html+=`<td class="${cls}">${fmt(d)}</td>`});html+='</tr>'});$('matrix').innerHTML=html+'</tbody></table>';
+ const x=h=>390-h*330/root.height;
+ const axisY=Math.max(238,tipOrder[tipOrder.length-1].y+36);
+ $('tree').setAttribute('viewBox',`0 0 440 ${axisY+52}`);
+ let svg='';const text=(x,y,t,cls='branch-label',anchor='middle')=>`<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${t}</text>`;
+ const dot=(n,cls='node')=>`<circle cx="${x(n.height)}" cy="${n.y}" r="3.2" class="${cls}"/>`;
+ for(const n of tipOrder){svg+=dot(n)+text(404,n.y+5,n.name,'branch-label','start')}
+ for(const n of s.merges){let [a,b]=n.children;let nx=x(n.height);let fresh=s.fresh===n.name;svg+=`<path class="edge ${fresh?'fresh':''}" d="M ${x(a.height)} ${a.y} H ${nx} V ${b.y} H ${x(b.height)}"/>`+dot(n,fresh?'newnode':'node');for(const c of n.children)svg+=text((nx+x(c.height))/2,c.y-8,fmt(n.height-c.height));}
+ if(s.merges.length===merges.length)svg+=text(x(root.height)-9,root.y+4,'Root','axis-label','end');
+ svg+=`<path d="M60 ${axisY} H390" stroke="#8795a3" fill="none"/>`;
+ const tickStep=root.height>7?2:1; const ticks=Array.from({length:Math.floor(root.height/tickStep)+1},(_,i)=>i*tickStep);if(!ticks.includes(root.height)){if(root.height-ticks[ticks.length-1]<tickStep*.45)ticks.pop();ticks.push(root.height);}
+ for(const t of ticks)svg+=`<path d="M${x(t)} ${axisY-4} V${axisY+4}" stroke="#8795a3"/>`+text(x(t),axisY+18,fmt(t),'axis-label');
+ svg+=text(225,axisY+42,'Node height (distance units)','axis-label');$('tree').innerHTML=svg;
+ $('heading').textContent=s.title;$('formula').replaceChildren(...s.formula.map((f,i)=>{const div=document.createElement('div');div.textContent=f;if(index===steps.length-1&&i===1)div.className='newick';return div}));$('note').textContent=s.note;
+}
+function advance(){if(index<steps.length-1){index++;render()}}
+$('next').onclick=advance;
+$('back').onclick=()=>{index=Math.max(0,index-1);render()};
+$('reset').onclick=()=>{index=0;render()};
+document.addEventListener('keydown',e=>{if(['INPUT','SELECT','BUTTON','TEXTAREA'].includes(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();$('next').click()}else if(e.key==='ArrowLeft'){e.preventDefault();$('back').click()}});
+$('example').onchange=e=>loadExample(Number(e.target.value));
+loadExample(0);
+</script></body></html>
